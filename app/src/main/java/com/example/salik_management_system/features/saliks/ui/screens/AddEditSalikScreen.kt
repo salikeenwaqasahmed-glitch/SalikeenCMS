@@ -48,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -180,14 +183,31 @@ fun AddEditSalikScreen(
             IosGroupedCard {
                 Column(modifier = Modifier.padding(Dimens.md), verticalArrangement = Arrangement.spacedBy(Dimens.sm)) {
                     OutlinedTextField(
-                        value = state.name,
-                        onValueChange = { v -> viewModel.update { it.copy(name = v) } },
-                        label = { Text("Full Name") },
+                        value = state.nameEnglish,
+                        onValueChange = { v -> viewModel.update { it.copy(nameEnglish = v) } },
+                        label = { Text("Name (English)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = brandGreen) },
                         shape = MaterialTheme.shapes.small,
-                        enabled = isEditable
+                        enabled = isEditable,
+                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        OutlinedTextField(
+                            value = state.nameUrdu,
+                            onValueChange = { v -> viewModel.update { it.copy(nameUrdu = v) } },
+                            label = { Text("Name (Urdu)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = brandGreen) },
+                            shape = MaterialTheme.shapes.small,
+                            enabled = isEditable,
+                        )
+                    }
+                    Text(
+                        text = "At least one name required (English or Urdu)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedTextField(
                         value = state.fatherName,

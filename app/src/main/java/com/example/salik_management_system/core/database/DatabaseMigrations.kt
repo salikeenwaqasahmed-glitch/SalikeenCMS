@@ -2,6 +2,7 @@ package com.example.salik_management_system.core.database
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.salik_management_system.features.saliks.domain.model.SalikNames
 
 private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean {
     db.query(
@@ -78,5 +79,32 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         // Room drops FTS triggers before migration, even when the table already exists.
         createSaliksFts(db)
         db.execSQL("INSERT INTO saliks_fts(saliks_fts) VALUES('rebuild')")
+    }
+}
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE local_saliks ADD COLUMN name_english TEXT NOT NULL DEFAULT ''",
+        )
+        db.execSQL(
+            "ALTER TABLE local_saliks ADD COLUMN name_urdu TEXT NOT NULL DEFAULT ''",
+        )
+        db.query("SELECT salik_id, name FROM local_saliks").use { cursor ->
+            while (cursor.moveToNext()) {
+                val salikId = cursor.getString(0)
+                val combined = cursor.getString(1).orEmpty()
+                val split = SalikNames.splitDisplayName(combined)
+                var english = split.first
+                var urdu = split.second
+                if (english.isEmpty() && urdu.isEmpty() && combined.isNotBlank()) {
+                    english = combined.trim()
+                }
+                db.execSQL(
+                    "UPDATE local_saliks SET name_english = ?, name_urdu = ? WHERE salik_id = ?",
+                    arrayOf(english, urdu, salikId),
+                )
+            }
+        }
     }
 }

@@ -98,22 +98,32 @@ fun DashboardScreen(
                 .padding(top = Dimens.lg, bottom = Dimens.xl),
             verticalArrangement = Arrangement.spacedBy(Dimens.groupSpacing),
         ) {
-            if (session != null) {
-                IosGroupedCard {
-                    Column(modifier = Modifier.padding(Dimens.md)) {
-                        Text(
-                            text = "Welcome, ${session.name}",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "${session.role.label} · ${session.gender}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = Dimens.xxs),
-                        )
-                    }
+//            if (session != null) {
+//                IosGroupedCard {
+//                    Column(modifier = Modifier.padding(Dimens.md)) {
+//                        Text(
+//                            text = "Welcome, ${session.name}",
+//                            style = MaterialTheme.typography.titleLarge,
+//                            fontWeight = FontWeight.Bold,
+//                            color = MaterialTheme.colorScheme.primary,
+//                        )
+//                        Text(
+//                            text = "${session.role.label} · ${session.gender}",
+//                            style = MaterialTheme.typography.bodyMedium,
+//                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+//                            modifier = Modifier.padding(top = Dimens.xxs),
+//                        )
+//                    }
+//                }
+//            }
+
+            if (showGenderSplit) {
+                IosCardSection(title = "Gender Distribution") {
+                    GenderDonutChart(
+                        male = state.stats.maleCount,
+                        female = state.stats.femaleCount,
+                        modifier = Modifier.padding(Dimens.md)
+                    )
                 }
             }
 
@@ -178,16 +188,6 @@ fun DashboardScreen(
                     if (!showGenderSplit) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
-                }
-            }
-
-            if (showGenderSplit) {
-                IosCardSection(title = "Gender Distribution") {
-                    GenderDonutChart(
-                        male = state.stats.maleCount,
-                        female = state.stats.femaleCount,
-                        modifier = Modifier.padding(Dimens.md)
-                    )
                 }
             }
 

@@ -56,8 +56,9 @@ object SalikListFormatting {
         areaName: String,
         bazamName: String?,
     ): String {
-        val phone = salik.mobileNumber.subtitlePartOrNull()
+        val phoneRaw = salik.mobileNumber.subtitlePartOrNull()
             ?: salik.whatsappNumber.subtitlePartOrNull()
+        val phone = phoneRaw?.let { SalikNames.bidiIsolateLtr(it) }
         val baithPart = salik.dateOfBaith.subtitlePartOrNull()?.let {
             SalikDates.formatBaithDate(it).subtitlePartOrNull()
         }

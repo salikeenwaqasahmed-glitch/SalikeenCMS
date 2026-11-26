@@ -52,8 +52,9 @@ object SalikCsvExport {
 
     private fun esc(value: String): String {
         val escaped = value.replace("\"", "\"\"")
-        return if (escaped.contains(',') || escaped.contains('"') ||
-            escaped.contains('\n') || escaped.contains('\r')
+        return if (escaped.contains(',') || escaped.contains('"') || escaped.contains('\n') || escaped.contains(
+                '\r'
+            )
         ) {
             "\"$escaped\""
         } else {

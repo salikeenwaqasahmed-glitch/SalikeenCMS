@@ -85,6 +85,15 @@ import com.example.salik_management_system.ui.theme.Dimens
 import com.example.salik_management_system.ui.theme.brandFilterChipBorder
 import com.example.salik_management_system.ui.theme.brandFilterChipColors
 import com.example.salik_management_system.ui.theme.brandTopAppBarColors
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,7 +108,7 @@ fun SalikDirectoryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    
+
     var menuExpanded by remember { mutableStateOf(false) }
     var bazamMenu by remember { mutableStateOf(false) }
     var areaMenu by remember { mutableStateOf(false) }
@@ -111,11 +120,11 @@ fun SalikDirectoryScreen(
             state.filters.bazamId == null || it.bazamId == state.filters.bazamId
         }
     }
-    
+
     val bazamLabel = remember(state.bazams, state.filters.bazamId) {
         state.bazams.firstOrNull { it.bazamId == state.filters.bazamId }?.bazamName ?: "Bazam"
     }
-    
+
     val areaLabel = remember(areas, state.filters.areaId) {
         areas.firstOrNull { it.areaId == state.filters.areaId }?.areaName ?: "Area"
     }
@@ -163,7 +172,9 @@ fun SalikDirectoryScreen(
                                 onClick = {
                                     viewModel.exportSelected { csv ->
                                         context.startActivity(
-                                            com.example.salik_management_system.core.export.CsvShare.intent(context, csv),
+                                            com.example.salik_management_system.core.export.CsvShare.intent(
+                                                context, csv
+                                            ),
                                         )
                                     }
                                 },
@@ -239,7 +250,7 @@ fun SalikDirectoryScreen(
                     value = state.filters.query,
                     onValueChange = viewModel::setQuery,
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search name, mobile, baith date") },
+                    placeholder = { Text("Search name, mobile, area, bazam, baith") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
@@ -254,7 +265,7 @@ fun SalikDirectoryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy( Dimens.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     StatusFilterChip(
@@ -272,7 +283,18 @@ fun SalikDirectoryScreen(
                         selected = state.filters.sahibOnly,
                         onClick = { viewModel.setSahibOnly(!state.filters.sahibOnly) },
                     )
-                    if (state.filters.gender != null) {
+                    if (state.canViewAllGenders) {
+                        StatusFilterChip(
+                            label = "Male",
+                            selected = state.filters.gender == "Male",
+                            onClick = { viewModel.setGender("Male") },
+                        )
+                        StatusFilterChip(
+                            label = "Female",
+                            selected = state.filters.gender == "Female",
+                            onClick = { viewModel.setGender("Female") },
+                        )
+                    } else if (state.filters.gender != null) {
                         StatusFilterChip(
                             label = state.filters.gender!!,
                             selected = true,
@@ -286,9 +308,9 @@ fun SalikDirectoryScreen(
                             onClick = { viewModel.setStatus(null) },
                         )
                     }
-                    
+
                     Spacer(modifier = Modifier.width(4.dp))
-                    
+
                     FilterChipWithMenu(
                         label = bazamLabel,
                         selected = state.filters.bazamId != null,
@@ -323,7 +345,9 @@ fun SalikDirectoryScreen(
 
             // Middle: page data
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxSize(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(Dimens.xs)
             ) {
                 if (state.isLoading) {
@@ -347,8 +371,9 @@ fun SalikDirectoryScreen(
                             onClick = { onOpenProfile(salik.salikId) },
                             onEdit = { onEditSalik(salik.salikId) },
                             onCall = {
-                                com.example.salik_management_system.core.utils.ContactLauncher.callIntent(salik.mobileNumber)
-                                    ?.let { context.startActivity(it) }
+                                com.example.salik_management_system.core.utils.ContactLauncher.callIntent(
+                                    salik.mobileNumber
+                                )?.let { context.startActivity(it) }
                             },
                             areaName = state.areas.firstOrNull { it.areaId == salik.areaId }?.areaName.orEmpty(),
                             bazams = state.bazams
@@ -368,7 +393,7 @@ fun SalikDirectoryScreen(
                     }
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(Dimens.sm))
 
             PaginationBar(
@@ -435,6 +460,7 @@ fun SalikDirectoryScreen(
     }
 }
 
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SalikSwipeableRow(
@@ -449,80 +475,203 @@ private fun SalikSwipeableRow(
     bazams: List<com.example.salik_management_system.features.saliks.domain.model.Bazam>
 ) {
     val haptic = rememberHaptic()
+
+    val bazamName = bazams
+        .firstOrNull { it.bazamId == salik.bazamId }
+        ?.bazamName
+
+    val subtitle = SalikListFormatting.directorySubtitle(
+        salik = salik,
+        areaName = areaName,
+        bazamName = bazamName
+    )
+
+    val initials = salik.name
+        .trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotBlank() }
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+        .ifBlank { "S" }
+
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> { 
+                SwipeToDismissBoxValue.StartToEnd -> {
                     haptic()
                     onCall()
-                    false 
+                    false
                 }
-                SwipeToDismissBoxValue.EndToStart -> { 
+
+                SwipeToDismissBoxValue.EndToStart -> {
                     haptic()
                     onEdit()
                     false
                 }
+
                 else -> false
             }
         }
     )
 
+    val swipeColor by animateColorAsState(
+        targetValue = when (dismissState.targetValue) {
+            SwipeToDismissBoxValue.StartToEnd -> Brand.Green
+            SwipeToDismissBoxValue.EndToStart -> Brand.Gold
+            else -> Color.Transparent
+        },
+        label = "salikSwipeColor"
+    )
+
     SwipeToDismissBox(
         state = dismissState,
         backgroundContent = {
-            val color by animateColorAsState(
-                when (dismissState.targetValue) {
-                    SwipeToDismissBoxValue.StartToEnd -> Brand.Green
-                    SwipeToDismissBoxValue.EndToStart -> Brand.Gold
-                    else -> Color.Transparent
-                }, label = "swipeColor"
-            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(Dimens.cardRadius))
-                    .background(color)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = if (dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(swipeColor)
+                    .padding(horizontal = 24.dp),
+                contentAlignment = when (dismissState.targetValue) {
+                    SwipeToDismissBoxValue.StartToEnd ->
+                        Alignment.CenterStart
+
+                    else -> Alignment.CenterEnd
+                }
             ) {
-                val icon = if (dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd) Icons.Default.Call else Icons.Default.Person
-                Icon(icon, contentDescription = null, tint = Color.White)
+                Icon(
+                    imageVector = when (dismissState.targetValue) {
+                        SwipeToDismissBoxValue.StartToEnd ->
+                            Icons.Default.Call
+
+                        else -> Icons.Default.Edit
+                    },
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp)
+                )
             }
         },
         content = {
-            IosGroupedCard {
-                AppListRow(
-                    title = salik.name,
-                    subtitle = SalikListFormatting.directorySubtitle(
-                        salik = salik,
-                        areaName = areaName,
-                        bazamName = bazams.firstOrNull { it.bazamId == salik.bazamId }?.bazamName,
-                    ),
-                    subtitleMaxLines = 2,
-                    showDivider = false,
-                    onClick = {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable {
                         if (isSelectionMode) {
                             onSelect()
                         } else {
                             onClick()
                         }
                     },
-                    trailing = {
-                        if (isSelectionMode) {
-                            Icon(
-                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (isSelected) Brand.Green else Brand.OutlineVariant
-                            )
-                        } else {
-                            ContactActionMenu(salik)
-                        }
-                    },
-                )
+                shape = RoundedCornerShape(22.dp),
+                color = if (isSelected) {
+                    Brand.Green.copy(alpha = 0.08f)
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+                border = BorderStroke(
+                    width = if (isSelected) 1.5.dp else 0.7.dp,
+                    color = if (isSelected) {
+                        Brand.Green.copy(alpha = 0.65f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                            .copy(alpha = 0.45f)
+                    }
+                ),
+                shadowElevation = 0.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 14.dp,
+                            vertical = 16.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Avatar
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Brand.Green,
+                                        Brand.Green.copy(alpha = 0.72f),
+                                        Brand.Gold.copy(alpha = 0.75f)
+                                    )
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = initials,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+
+                    Spacer(Modifier.width(14.dp))
+
+                    // Name and details
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = salik.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 17.sp
+                        )
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    // Selection indicator or contact menu
+                    if (isSelectionMode) {
+                        Icon(
+                            imageVector = if (isSelected) {
+                                Icons.Default.CheckCircle
+                            } else {
+                                Icons.Default.RadioButtonUnchecked
+                            },
+                            contentDescription = if (isSelected) {
+                                "Selected"
+                            } else {
+                                "Not selected"
+                            },
+                            tint = if (isSelected) {
+                                Brand.Green
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            modifier = Modifier.size(25.dp)
+                        )
+                    } else {
+                        ContactActionMenu(salik)
+                    }
+                }
             }
         }
     )
 }
+
 
 @Composable
 private fun PaginationBar(

@@ -14,6 +14,7 @@ import com.example.salik_management_system.features.saliks.domain.model.Area
 import com.example.salik_management_system.features.saliks.domain.model.Bazam
 import com.example.salik_management_system.features.saliks.domain.model.DuplicateSalikException
 import com.example.salik_management_system.features.saliks.domain.model.Salik
+import com.example.salik_management_system.features.saliks.domain.model.SalikNames
 import com.example.salik_management_system.features.saliks.domain.model.kDefaultBazamId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,8 @@ import javax.inject.Inject
 
 data class SalikFormState(
     val salikId: String? = null,
-    val name: String = "",
+    val nameEnglish: String = "",
+    val nameUrdu: String = "",
     val fatherName: String = "",
     val mobileNumber: String = "",
     val whatsappNumber: String = "",
@@ -61,12 +63,17 @@ class SalikFormViewModel @Inject constructor(
     private val editId: String? = savedStateHandle["id"]
         ?: savedStateHandle.get<String>("salikId")
 
-    private val _form = MutableStateFlow(SalikFormState(
-        salikId = editId,
-        name = savedStateHandle.get<String>("contactName").orEmpty(),
-        mobileNumber = savedStateHandle.get<String>("contactPhone").orEmpty(),
-        whatsappNumber = savedStateHandle.get<String>("contactPhone").orEmpty(),
-    ))
+    private val contactNames = contactNameToFields(savedStateHandle.get<String>("contactName").orEmpty())
+
+    private val _form = MutableStateFlow(
+        SalikFormState(
+            salikId = editId,
+            nameEnglish = contactNames.first,
+            nameUrdu = contactNames.second,
+            mobileNumber = savedStateHandle.get<String>("contactPhone").orEmpty(),
+            whatsappNumber = savedStateHandle.get<String>("contactPhone").orEmpty(),
+        ),
+    )
     val form: StateFlow<SalikFormState> = _form.asStateFlow()
 
     val session: StateFlow<UserSession?> = authRepository.session
@@ -101,10 +108,12 @@ class SalikFormViewModel @Inject constructor(
         if (!editId.isNullOrEmpty()) {
             viewModelScope.launch {
                 val salik = salikRepository.getById(editId) ?: return@launch
+                val (nameEn, nameUr) = salik.formNameFields()
                 _form.update {
                     it.copy(
                         salikId = salik.salikId,
-                        name = salik.name,
+                        nameEnglish = nameEn,
+                        nameUrdu = nameUr,
                         fatherName = salik.fatherName,
                         mobileNumber = salik.mobileNumber,
                         whatsappNumber = salik.whatsappNumber,
@@ -125,7 +134,6 @@ class SalikFormViewModel @Inject constructor(
     fun update(block: (SalikFormState) -> SalikFormState) {
         _form.update { prevState ->
             val newState = block(prevState)
-            // If area changed, automatically update bazamId based on the area's metadata
             if (newState.areaId != prevState.areaId) {
                 if (newState.areaId.startsWith("NEW:")) {
                     newState
@@ -145,16 +153,20 @@ class SalikFormViewModel @Inject constructor(
 
     fun load(salikId: String?) {
         if (salikId.isNullOrEmpty()) return
-        if (_form.value.salikId == salikId && _form.value.name.isNotEmpty()) return
+        if (_form.value.salikId == salikId && SalikNames.hasAtLeastOneName(_form.value.nameEnglish, _form.value.nameUrdu)) {
+            return
+        }
         viewModelScope.launch {
             _form.update { it.copy(isLoadingRecord = true, salikId = salikId) }
 
             val salik = salikRepository.getById(salikId)
             if (salik != null) {
+                val (nameEn, nameUr) = salik.formNameFields()
                 _form.update {
                     it.copy(
                         salikId = salik.salikId,
-                        name = salik.name,
+                        nameEnglish = nameEn,
+                        nameUrdu = nameUr,
                         fatherName = salik.fatherName,
                         mobileNumber = salik.mobileNumber,
                         whatsappNumber = salik.whatsappNumber,
@@ -180,34 +192,31 @@ class SalikFormViewModel @Inject constructor(
         viewModelScope.launch {
             val session = authRepository.session.value
             val state = _form.value
-            
+
             AppLog.d("SalikFormVM", "Save clicked. Mode: ${if (state.salikId.isNullOrEmpty()) "CREATE" else "UPDATE (${state.salikId})"}")
-            
-            if (state.name.isBlank() || state.mobileNumber.isBlank()) {
+
+            if (!SalikNames.hasAtLeastOneName(state.nameEnglish, state.nameUrdu) || state.mobileNumber.isBlank()) {
                 AppLog.w("SalikFormVM", "Validation failed: Name or Mobile empty")
-                _form.update { it.copy(error = "Name and mobile are required") }
+                _form.update { it.copy(error = "Enter name in English or Urdu, and mobile") }
                 return@launch
             }
             _form.update { it.copy(isSaving = true, error = null) }
             try {
-                // Handle new area creation
                 var finalAreaId = state.areaId
                 var finalBazamId = state.bazamId
 
                 if (state.areaId.startsWith("NEW:")) {
                     val newAreaName = state.areaId.removePrefix("NEW:").trim()
                     if (newAreaName.isNotEmpty()) {
-                        // Check if an area with this name already exists (case-insensitive)
                         val existing = state.areas.find { it.areaName.equals(newAreaName, ignoreCase = true) }
                         if (existing != null) {
                             finalAreaId = existing.areaId
                             finalBazamId = existing.bazamId
                         } else {
-                            // Use hardcoded i-10 as we don't have bazamId in UserSession
                             val bazamForNewArea = kDefaultBazamId
                             val createdArea = areaRepository.createArea(
                                 name = newAreaName,
-                                bazamId = bazamForNewArea
+                                bazamId = bazamForNewArea,
                             )
                             finalAreaId = createdArea.areaId
                             finalBazamId = createdArea.bazamId
@@ -224,9 +233,14 @@ class SalikFormViewModel @Inject constructor(
                     state.genderId
                 }
                 val now = LocalDate.now().toString()
+                val nameEn = state.nameEnglish.trim()
+                val nameUr = state.nameUrdu.trim()
+                val displayName = SalikNames.formatDisplayName(nameEn, nameUr)
                 val salik = Salik(
                     salikId = state.salikId.orEmpty(),
-                    name = state.name.trim(),
+                    name = displayName,
+                    nameEnglish = nameEn,
+                    nameUrdu = nameUr,
                     fatherName = state.fatherName.trim(),
                     mobileNumber = state.mobileNumber.trim(),
                     whatsappNumber = state.whatsappNumber.trim().ifEmpty { state.mobileNumber.trim() },
@@ -241,8 +255,8 @@ class SalikFormViewModel @Inject constructor(
                     createdDate = now,
                     modifiedDate = now,
                 )
-                
-                AppLog.d("SalikFormVM", "Executing repository action for ${salik.name}")
+
+                AppLog.d("SalikFormVM", "Executing repository action for $displayName")
                 val id: String
                 if (state.salikId.isNullOrEmpty()) {
                     AppLog.i("SalikFormVM", "Performing CREATE action")
@@ -252,7 +266,7 @@ class SalikFormViewModel @Inject constructor(
                     salikRepository.update(salik, session)
                     id = state.salikId
                 }
-                
+
                 AppLog.i("SalikFormVM", "Save successful. Final ID: $id")
 
                 _form.update { it.copy(isSaving = false, savedId = id, message = "Success") }
@@ -272,5 +286,25 @@ class SalikFormViewModel @Inject constructor(
 
     fun clearSaved() {
         _form.update { it.copy(savedId = null) }
+    }
+
+    private fun Salik.formNameFields(): Pair<String, String> {
+        if (nameEnglish.isNotBlank() || nameUrdu.isNotBlank()) {
+            return nameEnglish to nameUrdu
+        }
+        val split = SalikNames.splitDisplayName(name)
+        if (split.first.isBlank() && split.second.isBlank() && name.isNotBlank()) {
+            return name to ""
+        }
+        return split
+    }
+
+    private fun contactNameToFields(contact: String): Pair<String, String> {
+        if (contact.isBlank()) return "" to ""
+        val split = SalikNames.splitDisplayName(contact)
+        if (split.first.isBlank() && split.second.isBlank()) {
+            return contact.trim() to ""
+        }
+        return split
     }
 }

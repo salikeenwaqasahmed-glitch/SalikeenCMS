@@ -46,8 +46,7 @@ data class PullStats(
     val saliksSkipped: Int = 0,
 ) {
     fun summaryMessage(): String =
-        "Pulled ${saliksUpserted} saliks, ${areasUpserted} areas, ${bazamsUpserted} bazams " +
-            "(Firestore docs: ${saliksFromServer} saliks, ${areasFromServer} areas, ${bazamsFromServer} bazams)"
+        "Pulled ${saliksUpserted} saliks, ${areasUpserted} areas, ${bazamsUpserted} bazams " + "(Firestore docs: ${saliksFromServer} saliks, ${areasFromServer} areas, ${bazamsFromServer} bazams)"
 }
 
 data class SyncResult(
@@ -87,7 +86,10 @@ class SyncService @Inject constructor(
             AppLog.w(TAG, "Sync aborted: Device offline")
             return SyncResult(false, "Offline — connect to sync")
         }
-        AppLog.i(TAG, "Starting sync (project=${AppConfig.firebaseProjectId}, env=${AppConfig.envLabel})...")
+        AppLog.i(
+            TAG,
+            "Starting sync (project=${AppConfig.firebaseProjectId}, env=${AppConfig.envLabel})..."
+        )
         lastSyncError = null
         lastPullStats = null
         return try {
@@ -106,14 +108,12 @@ class SyncService @Inject constructor(
                 return SyncResult(false, "Firebase login failed")
             }
 
-            val session = ensureUserProfile(sessionHint)
-                ?: return SyncResult(false, "User profile missing")
+            val session =
+                ensureUserProfile(sessionHint) ?: return SyncResult(false, "User profile missing")
 
             AppLog.i(
                 TAG,
-                "Sync session: email=${session.email}, uid=${session.uid}, " +
-                    "role=${session.role.toFirestore()}, gender=${session.gender}, " +
-                    "firebaseUid=${auth.currentUser?.uid}",
+                "Sync session: email=${session.email}, uid=${session.uid}, " + "role=${session.role.toFirestore()}, gender=${session.gender}, " + "firebaseUid=${auth.currentUser?.uid}",
             )
 
             keyStore.ensureKey(session)
@@ -125,18 +125,25 @@ class SyncService @Inject constructor(
             finalizeSyncQueue()
 
             if (session.role == UserRole.Admin) {
-                runCatching { seedService.seedIfNeeded() }
-                    .onFailure { AppLog.e(TAG, "Seed failed", it) }
+                runCatching { seedService.seedIfNeeded() }.onFailure {
+                    AppLog.e(
+                        TAG, "Seed failed", it
+                    )
+                }
             }
 
-            val roomSaliks = salikDao.getAll(genderFilter = AccessControl.genderFilter(session)).size
-            AppLog.i(TAG, "Pull done. ${pullStats.summaryMessage()}. Room saliks (scoped)=${roomSaliks}")
+            val roomSaliks =
+                salikDao.getAll(genderFilter = AccessControl.genderFilter(session)).size
+            AppLog.i(
+                TAG, "Pull done. ${pullStats.summaryMessage()}. Room saliks (scoped)=${roomSaliks}"
+            )
 
             val remaining = syncQueueDao.pendingCount()
             val pullLine = pullStats.summaryMessage()
             if (remaining > 0) {
                 val pendingItems = syncQueueDao.pendingItems()
-                val details = pendingItems.joinToString { "${it.collection}/${it.operation}/${it.docId}" }
+                val details =
+                    pendingItems.joinToString { "${it.collection}/${it.operation}/${it.docId}" }
                 lastSyncError = "syncQueue: $remaining item(s) still pending [$details]"
                 AppLog.w(TAG, "Sync finished with pending items: $remaining. Details: $details")
                 SyncResult(false, "$pullLine. Pending queue: $remaining.", pullStats)
@@ -170,15 +177,17 @@ class SyncService @Inject constructor(
     private suspend fun pushQueue(session: UserSession) {
         val priority = mapOf("bazams" to 0, "areas" to 1, "saliks" to 2)
         val items = syncQueueDao.pendingItems().sortedWith(
-            compareBy<SyncQueueEntity> { priority[it.collection] ?: 9 }
-                .thenBy { it.id },
+            compareBy<SyncQueueEntity> { priority[it.collection] ?: 9 }.thenBy { it.id },
         )
         for (item in items) {
             try {
                 when (item.collection) {
                     "saliks" -> {
                         if (!canPushSalik(item, session)) {
-                            AppLog.d(TAG, "Skipping salik push for ${item.docId} (permission/gender filter)")
+                            AppLog.d(
+                                TAG,
+                                "Skipping salik push for ${item.docId} (permission/gender filter)"
+                            )
                             if (AccessControl.isEditor(session.role)) {
                                 syncQueueDao.deleteById(item.id)
                             }
@@ -187,18 +196,23 @@ class SyncService @Inject constructor(
                         AppLog.d(TAG, "Attempting push for salik ${item.docId}")
                         val pushed = pushSalikFromLocal(item, session)
                         if (!pushed) {
-                            AppLog.d(TAG, "Salik ${item.docId} already synced or not found, deleting from queue")
+                            AppLog.d(
+                                TAG,
+                                "Salik ${item.docId} already synced or not found, deleting from queue"
+                            )
                             val local = salikDao.getById(item.docId)
                             if (local == null || local.syncStatus == SyncStatus.synced) {
                                 syncQueueDao.deleteById(item.id)
                             }
                         }
                     }
+
                     "areas" -> {
                         val payload = item.payloadJson.decodeSyncPayload()
                         pushArea(item.operation, item.docId, payload)
                         syncQueueDao.deleteById(item.id)
                     }
+
                     "bazams" -> {
                         val payload = item.payloadJson.decodeSyncPayload()
                         pushBazam(item.operation, item.docId, payload)
@@ -206,7 +220,11 @@ class SyncService @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                AppLog.e(TAG, "Push failed ${item.collection}/${item.operation}/${item.docId}: ${e.message}", e)
+                AppLog.e(
+                    TAG,
+                    "Push failed ${item.collection}/${item.operation}/${item.docId}: ${e.message}",
+                    e
+                )
                 syncQueueDao.updateError(item.id, e.toString(), item.retryCount + 1)
             }
         }
@@ -216,7 +234,10 @@ class SyncService @Inject constructor(
         val local = salikDao.getById(item.docId) ?: return false
         val salik = local.toDomain()
         val gender = AccessControl.genderFilter(session)
-        if (gender != null && !AccessControl.salikGenderMatches(salik.genderId, gender)) return false
+        if (gender != null && !AccessControl.salikGenderMatches(
+                salik.genderId, gender
+            )
+        ) return false
         if (AccessControl.isEditor(session.role)) {
             return salik.isPending && item.operation == "create"
         }
@@ -259,8 +280,10 @@ class SyncService @Inject constructor(
         if (!authUid.isNullOrEmpty()) {
             push = when {
                 salik.isPending -> salik.copy(addedByUid = authUid)
-                salik.approvedByUid.isEmpty() || salik.approvedByUid.startsWith("local-") ->
-                    salik.copy(approvedByUid = authUid)
+                salik.approvedByUid.isEmpty() || salik.approvedByUid.startsWith("local-") -> salik.copy(
+                    approvedByUid = authUid
+                )
+
                 else -> salik
             }
         }
@@ -287,21 +310,29 @@ class SyncService @Inject constructor(
                     if (existing.exists()) {
                         val server = salikFromFirestore(existing.data.orEmpty().toAnyMap(), docId)
                         if (server.isPending) {
-                            AppLog.i(TAG, "Salik $docId exists on server but is pending. Caching server version.")
+                            AppLog.i(
+                                TAG,
+                                "Salik $docId exists on server but is pending. Caching server version."
+                            )
                             cacheSalik(server)
                             return
                         }
-                        AppLog.w(TAG, "Critical: Attempted to CREATE salik $docId but it already exists on server.")
+                        AppLog.w(
+                            TAG,
+                            "Critical: Attempted to CREATE salik $docId but it already exists on server."
+                        )
                         cacheSalik(server)
                         return
                     }
                     ref.set(clean).await()
                     cacheSalik(salikFromFirestore(clean, docId))
                 }
+
                 "update" -> {
                     ref.set(clean, SetOptions.merge()).await()
                     cacheSalik(salikFromFirestore(clean, docId))
                 }
+
                 "delete" -> {
                     val archive = clean.toMutableMap()
                     if (archive.isEmpty()) {
@@ -333,10 +364,12 @@ class SyncService @Inject constructor(
                 ref.set(payload).await()
                 areaDao.upsert(Area.fromMap(payload, docId).toEntity(SyncStatus.synced))
             }
+
             "update" -> {
                 ref.set(payload, SetOptions.merge()).await()
                 areaDao.upsert(Area.fromMap(payload, docId).toEntity(SyncStatus.synced))
             }
+
             "delete" -> ref.delete().await()
         }
     }
@@ -348,10 +381,12 @@ class SyncService @Inject constructor(
                 ref.set(payload).await()
                 bazamDao.upsert(Bazam.fromMap(payload, docId).toEntity(SyncStatus.synced))
             }
+
             "update" -> {
                 ref.set(payload, SetOptions.merge()).await()
                 bazamDao.upsert(Bazam.fromMap(payload, docId).toEntity(SyncStatus.synced))
             }
+
             "delete" -> {
                 ref.delete().await()
                 bazamDao.deleteById(docId)
@@ -437,9 +472,7 @@ class SyncService @Inject constructor(
         val gender = AccessControl.genderFilter(session)
         val snapshot = if (gender != null) {
             firestore.collection("saliks")
-                .whereIn("genderId", AccessControl.salikGenderFirestoreValues(gender))
-                .get()
-                .await()
+                .whereIn("genderId", AccessControl.salikGenderFirestoreValues(gender)).get().await()
         } else {
             firestore.collection("saliks").get().await()
         }
@@ -452,22 +485,24 @@ class SyncService @Inject constructor(
                 val server = salikFromFirestore(doc.data.orEmpty().toAnyMap(), doc.id)
                 mergeSalikFromServer(server, session)
             }
-            merged.onSuccess { if (it) upserted++ else skipped++ }
-                .onFailure { e ->
-                    skipped++
-                    AppLog.w(TAG, "Skip salik ${doc.id}: ${e.message}")
-                }
+            merged.onSuccess { if (it) upserted++ else skipped++ }.onFailure { e ->
+                skipped++
+                AppLog.w(TAG, "Skip salik ${doc.id}: ${e.message}")
+            }
         }
-        AppLog.d(TAG, "pullSaliks: server=${snapshot.size()}, upserted=$upserted, skipped=$skipped, genderFilter=$gender")
+        AppLog.d(
+            TAG,
+            "pullSaliks: server=${snapshot.size()}, upserted=$upserted, skipped=$skipped, genderFilter=$gender"
+        )
 
-        val skipDeleteSweep = serverIds.isEmpty() &&
-            AccessControl.canViewAllGenders(session.role) &&
-            salikDao.getAll(genderFilter = gender).any { it.syncStatus == SyncStatus.synced }
+        val skipDeleteSweep =
+            serverIds.isEmpty() && AccessControl.canViewAllGenders(session.role) && salikDao.getAll(
+                genderFilter = gender
+            ).any { it.syncStatus == SyncStatus.synced }
         if (skipDeleteSweep) {
             AppLog.w(
                 TAG,
-                "Salik pull returned 0 readable docs but local synced rows exist — skipping delete sweep " +
-                    "(check Firebase project ${AppConfig.firebaseProjectId} and users/{uid} role)",
+                "Salik pull returned 0 readable docs but local synced rows exist — skipping delete sweep " + "(check Firebase project ${AppConfig.firebaseProjectId} and users/{uid} role)",
             )
         } else {
             for (row in salikDao.getAll(genderFilter = gender)) {
@@ -499,6 +534,7 @@ class SyncService @Inject constructor(
                         }
                         return false
                     }
+
                     else -> {
                         cacheSalik(serverNorm)
                         return true
@@ -571,18 +607,21 @@ class SyncService @Inject constructor(
                         syncQueueDao.deleteForDoc("saliks", item.docId)
                     }
                 }
+
                 "areas" -> {
                     val local = areaDao.getById(item.docId)
                     if (local?.syncStatus == SyncStatus.synced) {
                         syncQueueDao.deleteForDoc("areas", item.docId)
                     }
                 }
+
                 "bazams" -> {
                     val local = bazamDao.getById(item.docId)
                     if (local?.syncStatus == SyncStatus.synced) {
                         syncQueueDao.deleteForDoc("bazams", item.docId)
                     }
                 }
+
                 else -> syncQueueDao.deleteById(item.id)
             }
         }
@@ -603,5 +642,4 @@ class SyncService @Inject constructor(
 }
 
 @Suppress("UNCHECKED_CAST")
-private fun Map<String, Any>.toAnyMap(): Map<String, Any?> =
-    mapValues { (_, v) -> v as Any? }
+private fun Map<String, Any>.toAnyMap(): Map<String, Any?> = mapValues { (_, v) -> v as Any? }

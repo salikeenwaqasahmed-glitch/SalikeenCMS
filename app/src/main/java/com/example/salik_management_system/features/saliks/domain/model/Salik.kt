@@ -5,6 +5,8 @@ import java.time.LocalDate
 data class Salik(
     val salikId: String,
     val name: String,
+    val nameEnglish: String = "",
+    val nameUrdu: String = "",
     val fatherName: String,
     val mobileNumber: String,
     val whatsappNumber: String,
@@ -51,45 +53,38 @@ data class Salik(
         }
     }
 
-    fun toMap(): Map<String, Any?> = mapOf(
-        "salikId" to salikId,
-        "name" to name,
-        "fatherName" to fatherName,
-        "mobileNumber" to mobileNumber,
-        "whatsappNumber" to whatsappNumber,
-        "areaId" to areaId,
-        "address" to address,
-        "genderId" to genderId,
-        "bazamId" to bazamId,
-        "dateOfBaith" to dateOfBaith,
-        "referenceName" to referenceName,
-        "isNafiAsbat" to isNafiAsbat,
-        "isSahibEMehfil" to isSahibEMehfil,
-        "createdDate" to createdDate,
-        "modifiedDate" to modifiedDate,
-        "isActive" to isActive,
-        "addedByUid" to addedByUid,
-        "addedByName" to addedByName,
-        "approvalStatus" to approvalStatus.toFirestore(),
-        "approvedByUid" to approvedByUid,
-        "approvedByName" to approvedByName,
-        "approvedAt" to approvedAt,
-    )
+    fun toMap(): Map<String, Any?> {
+        val displayName = SalikNames.formatDisplayName(nameEnglish, nameUrdu).ifEmpty { name.trim() }
+        return mapOf(
+            "salikId" to salikId,
+            "name" to displayName,
+            "nameEnglish" to nameEnglish.trim(),
+            "nameUrdu" to nameUrdu.trim(),
+            "fatherName" to fatherName,
+            "mobileNumber" to mobileNumber,
+            "whatsappNumber" to whatsappNumber,
+            "areaId" to areaId,
+            "address" to address,
+            "genderId" to genderId,
+            "bazamId" to bazamId,
+            "dateOfBaith" to dateOfBaith,
+            "referenceName" to referenceName,
+            "isNafiAsbat" to isNafiAsbat,
+            "isSahibEMehfil" to isSahibEMehfil,
+            "createdDate" to createdDate,
+            "modifiedDate" to modifiedDate,
+            "isActive" to isActive,
+            "addedByUid" to addedByUid,
+            "addedByName" to addedByName,
+            "approvalStatus" to approvalStatus.toFirestore(),
+            "approvedByUid" to approvedByUid,
+            "approvedByName" to approvedByName,
+            "approvedAt" to approvedAt,
+        )
+    }
 
     companion object {
         fun fromMap(map: Map<String, Any?>, id: String? = null): Salik {
-            fun text(key: String, legacyPrimary: String? = null, legacySecondary: String? = null): String {
-                val primary = (map[key] as? String)?.trim().orEmpty()
-                if (primary.isNotEmpty()) return primary
-                val a = legacyPrimary?.let { (map[it] as? String)?.trim().orEmpty() }.orEmpty()
-                val b = legacySecondary?.let { (map[it] as? String)?.trim().orEmpty() }.orEmpty()
-                return when {
-                    a.isNotEmpty() && b.isNotEmpty() && a != b -> "$a / $b"
-                    a.isNotEmpty() -> a
-                    else -> b
-                }
-            }
-
             fun bool(key: String): Boolean = when (val v = map[key]) {
                 is Boolean -> v
                 is String -> v.equals("true", ignoreCase = true)
@@ -106,10 +101,27 @@ data class Salik(
                 }
             }
 
+            var nameEnglish = (map["nameEnglish"] as? String)?.trim().orEmpty()
+            var nameUrdu = (map["nameUrdu"] as? String)?.trim().orEmpty()
+            if (nameEnglish.isEmpty() && nameUrdu.isEmpty()) {
+                val legacy = (map["name"] as? String)?.trim().orEmpty()
+                if (legacy.isNotEmpty()) {
+                    val split = SalikNames.splitDisplayName(legacy)
+                    nameEnglish = split.first
+                    nameUrdu = split.second
+                    if (nameEnglish.isEmpty() && nameUrdu.isEmpty()) {
+                        nameEnglish = legacy
+                    }
+                }
+            }
+            val displayName = SalikNames.formatDisplayName(nameEnglish, nameUrdu)
+
             return Salik(
                 salikId = id ?: (map["salikId"] as? String).orEmpty(),
-                name = text("name", "nameEnglish", "nameUrdu"),
-                fatherName = text("fatherName", "fatherNameEnglish", "fatherNameUrdu"),
+                name = displayName,
+                nameEnglish = nameEnglish,
+                nameUrdu = nameUrdu,
+                fatherName = legacyFatherName(map),
                 mobileNumber = (map["mobileNumber"] as? String).orEmpty(),
                 whatsappNumber = (map["whatsappNumber"] as? String).orEmpty(),
                 areaId = ((map["areaId"] as? String) ?: (map["cityId"] as? String))?.trim().orEmpty(),
@@ -136,6 +148,21 @@ data class Salik(
                 approvedByName = (map["approvedByName"] as? String).orEmpty(),
                 approvedAt = dateOnly((map["approvedAt"] as? String).orEmpty()),
             )
+        }
+
+        private fun legacyFatherName(map: Map<String, Any?>): String {
+            fun text(key: String, legacyPrimary: String? = null, legacySecondary: String? = null): String {
+                val primary = (map[key] as? String)?.trim().orEmpty()
+                if (primary.isNotEmpty()) return primary
+                val a = legacyPrimary?.let { (map[it] as? String)?.trim().orEmpty() }.orEmpty()
+                val b = legacySecondary?.let { (map[it] as? String)?.trim().orEmpty() }.orEmpty()
+                return when {
+                    a.isNotEmpty() && b.isNotEmpty() && a != b -> "$a / $b"
+                    a.isNotEmpty() -> a
+                    else -> b
+                }
+            }
+            return text("fatherName", "fatherNameEnglish", "fatherNameUrdu")
         }
     }
 }

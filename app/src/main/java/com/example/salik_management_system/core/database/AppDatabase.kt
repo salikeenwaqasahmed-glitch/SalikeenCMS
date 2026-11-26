@@ -13,7 +13,7 @@ import androidx.room.RoomDatabase
         LocalAppKvEntity::class,
         SalikFtsEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -11,6 +11,10 @@ data class LocalSalikEntity(
     val salikId: String,
     @ColumnInfo(name = "name")
     val name: String,
+    @ColumnInfo(name = "name_english", defaultValue = "''")
+    val nameEnglish: String = "",
+    @ColumnInfo(name = "name_urdu", defaultValue = "''")
+    val nameUrdu: String = "",
     @ColumnInfo(name = "father_name")
     val fatherName: String,
     @ColumnInfo(name = "mobile_number")

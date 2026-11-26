@@ -142,7 +142,11 @@ fun SalikNavGraph(
                         onOpenPending = { navController.navigate(SalikRoutes.SalikPending) },
                         onOpenSaliks = { type ->
                             navController.navigate(SalikRoutes.saliks(type = type)) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
                                 launchSingleTop = true
+                                restoreState = true
                             }
                         },
                     )
@@ -156,8 +160,14 @@ fun SalikNavGraph(
                         bazamId = bazamId,
                         onBack = { navController.popBackStack() },
                         onOpenDirectory = { areaId ->
-                            navController.navigate(SalikRoutes.saliks(areaId = areaId, bazamId = bazamId)) {
+                            navController.navigate(
+                                SalikRoutes.saliks(areaId = areaId, bazamId = bazamId),
+                            ) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
                                 launchSingleTop = true
+                                restoreState = true
                             }
                         },
                     )

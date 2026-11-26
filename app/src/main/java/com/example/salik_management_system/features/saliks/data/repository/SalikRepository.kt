@@ -67,17 +67,8 @@ class SalikRepository @Inject constructor(
         }
     }
 
-    fun watchDirectory(session: UserSession?): Flow<List<Salik>> {
-        if (session == null) return watchApproved(null)
-        if (AccessControl.isEditor(session.role)) {
-            return watchAll(session).map { list ->
-                list.filter {
-                    it.isApproved || (it.isPending && editorOwnsSalik(it, session)) || (it.isRejected && editorOwnsSalik(it, session))
-                }.sortedWith(compareByDescending { it.isPending })
-            }
-        }
-        return watchAll(session)
-    }
+    fun watchDirectory(session: UserSession?): Flow<List<Salik>> =
+        watchApproved(session)
 
     suspend fun searchDirectory(query: String): List<Salik> {
         val q = query.trim()
@@ -173,6 +164,8 @@ class SalikRepository @Inject constructor(
             
         val updated = existing.copy(
             name = salik.name,
+            nameEnglish = salik.nameEnglish,
+            nameUrdu = salik.nameUrdu,
             fatherName = salik.fatherName,
             mobileNumber = salik.mobileNumber,
             whatsappNumber = salik.whatsappNumber,
@@ -184,6 +177,7 @@ class SalikRepository @Inject constructor(
             referenceName = salik.referenceName,
             isNafiAsbat = salik.isNafiAsbat,
             isSahibEMehfil = salik.isSahibEMehfil,
+            isActive = salik.isActive,
             modifiedDate = LocalDate.now().toString(),
             // If an editor updates a rejected record, move it back to pending
             approvalStatus = if (session != null && AccessControl.isEditor(session.role) && existing.isRejected) 
@@ -429,8 +423,16 @@ class SalikRepository @Inject constructor(
         fun firestoreMap(data: Map<String, Any>): Map<String, Any?> =
             data.mapValues { (_, v) -> v }
 
-        fun mergeRecords(keep: Salik, other: Salik): Salik = keep.copy(
-            name = keep.name.ifBlank { other.name },
+        fun mergeRecords(keep: Salik, other: Salik): Salik {
+            val nameEn = keep.nameEnglish.ifBlank { other.nameEnglish }
+            val nameUr = keep.nameUrdu.ifBlank { other.nameUrdu }
+            val display = com.example.salik_management_system.features.saliks.domain.model.SalikNames
+                .formatDisplayName(nameEn, nameUr)
+                .ifEmpty { keep.name.ifBlank { other.name } }
+            return keep.copy(
+            name = display,
+            nameEnglish = nameEn,
+            nameUrdu = nameUr,
             fatherName = keep.fatherName.ifBlank { other.fatherName },
             mobileNumber = keep.mobileNumber.ifBlank { other.mobileNumber },
             whatsappNumber = keep.whatsappNumber.ifBlank { other.whatsappNumber },
@@ -441,7 +443,8 @@ class SalikRepository @Inject constructor(
             bazamId = keep.bazamId.ifBlank { other.bazamId },
             isNafiAsbat = keep.isNafiAsbat || other.isNafiAsbat,
             isSahibEMehfil = keep.isSahibEMehfil || other.isSahibEMehfil,
-        )
+            )
+        }
 
         fun findDuplicateGroups(saliks: List<Salik>): List<SalikDuplicateGroup> {
             if (saliks.size < 2) return emptyList()

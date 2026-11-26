@@ -89,4 +89,40 @@ class AppDatabaseMigrationTest {
         }
         migrated.close()
     }
+
+    @Test
+    fun migrate2To3_addsBilingualNameColumnsAndBackfills() {
+        helper.createDatabase(testDb, 2).apply {
+            execSQL(
+                """
+                INSERT INTO local_saliks (
+                    salik_id, name, father_name, mobile_number, whatsapp_number,
+                    area_id, address, gender_id, bazam_id, date_of_baith,
+                    reference_name, is_nafi_asbat, is_sahib_e_mehfil,
+                    created_date, modified_date, is_active, added_by_uid,
+                    added_by_name, approval_status, approved_by_uid,
+                    approved_by_name, approved_at, sync_status, local_updated_at
+                ) VALUES (
+                    's1', 'Ali / علی', 'Ahmed', '03001234567', '03001234567',
+                    'area-1', 'Street 1', 'male', 'i-10', '2020-01-01',
+                    'Ref', 0, 0, '2020-01-01', '2020-01-01', 1, 'u1',
+                    'Admin', 'approved', '', '', '', 'synced', 1
+                )
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(testDb, 3, true, MIGRATION_2_3)
+
+        migrated.query(
+            "SELECT name_english, name_urdu, name FROM local_saliks WHERE salik_id = 's1'",
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Ali", cursor.getString(0))
+            assertEquals("علی", cursor.getString(1))
+            assertEquals("Ali / علی", cursor.getString(2))
+        }
+        migrated.close()
+    }
 }

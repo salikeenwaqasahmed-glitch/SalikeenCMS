@@ -8,11 +8,31 @@ import com.example.salik_management_system.features.saliks.domain.model.Approval
 import com.example.salik_management_system.features.saliks.domain.model.Area
 import com.example.salik_management_system.features.saliks.domain.model.Bazam
 import com.example.salik_management_system.features.saliks.domain.model.Salik
+import com.example.salik_management_system.features.saliks.domain.model.SalikNames
 import com.example.salik_management_system.features.saliks.domain.model.kDefaultBazamId
 
-fun LocalSalikEntity.toDomain(): Salik = Salik(
+private fun LocalSalikEntity.resolvedNameParts(): Pair<String, String> {
+    if (nameEnglish.isNotBlank() || nameUrdu.isNotBlank()) {
+        return nameEnglish to nameUrdu
+    }
+    val split = SalikNames.splitDisplayName(name)
+    if (split.first.isNotBlank() || split.second.isNotBlank()) {
+        return split
+    }
+    if (name.isNotBlank()) {
+        return name to ""
+    }
+    return "" to ""
+}
+
+fun LocalSalikEntity.toDomain(): Salik {
+    val (nameEn, nameUr) = resolvedNameParts()
+    val displayName = SalikNames.formatDisplayName(nameEn, nameUr).ifEmpty { name }
+    return Salik(
     salikId = salikId,
-    name = name,
+    name = displayName,
+    nameEnglish = nameEn,
+    nameUrdu = nameUr,
     fatherName = fatherName,
     mobileNumber = mobileNumber,
     whatsappNumber = whatsappNumber,
@@ -33,11 +53,16 @@ fun LocalSalikEntity.toDomain(): Salik = Salik(
     approvedByUid = approvedByUid,
     approvedByName = approvedByName,
     approvedAt = approvedAt,
-)
+    )
+}
 
-fun Salik.toEntity(syncStatus: String = SyncStatus.synced): LocalSalikEntity = LocalSalikEntity(
+fun Salik.toEntity(syncStatus: String = SyncStatus.synced): LocalSalikEntity {
+    val displayName = SalikNames.formatDisplayName(nameEnglish, nameUrdu).ifEmpty { name }
+    return LocalSalikEntity(
     salikId = salikId,
-    name = name,
+    name = displayName,
+    nameEnglish = nameEnglish,
+    nameUrdu = nameUrdu,
     fatherName = fatherName,
     mobileNumber = mobileNumber,
     whatsappNumber = whatsappNumber,
@@ -60,7 +85,8 @@ fun Salik.toEntity(syncStatus: String = SyncStatus.synced): LocalSalikEntity = L
     approvedAt = approvedAt,
     syncStatus = syncStatus,
     localUpdatedAt = System.currentTimeMillis(),
-)
+    )
+}
 
 fun LocalAreaEntity.toDomain(): Area = Area(
     areaId = areaId,

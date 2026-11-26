@@ -1,5 +1,7 @@
 package com.example.salik_management_system.ui.navigation
 
+import android.net.Uri
+
 object SalikRoutes {
     const val Login = "login"
     const val Dashboard = "dashboard"
@@ -14,14 +16,13 @@ object SalikRoutes {
     const val SalikMessageQueue = "saliks/message-queue"
     const val Settings = "settings"
 
-    fun bazams(bazamId: String) = "bazams/$bazamId"
+    fun bazams(bazamId: String) = "bazams/${Uri.encode(bazamId)}"
+
     fun saliks(areaId: String? = null, bazamId: String? = null, type: String? = null): String {
-        val builder = StringBuilder("saliks?")
-        if (areaId != null) builder.append("areaId=$areaId&")
-        if (bazamId != null) builder.append("bazamId=$bazamId&")
-        if (type != null) builder.append("type=$type&")
-        return builder.toString().removeSuffix("&").removeSuffix("?")
+        fun q(value: String?) = Uri.encode(value.orEmpty())
+        return "saliks?areaId=${q(areaId)}&bazamId=${q(bazamId)}&type=${q(type)}"
     }
+
     fun salikProfile(id: String) = "saliks/profile/$id"
 
     fun salikEdit(id: String) = "saliks/edit/$id"

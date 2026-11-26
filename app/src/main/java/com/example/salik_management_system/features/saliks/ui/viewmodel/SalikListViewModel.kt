@@ -14,7 +14,7 @@ import com.example.salik_management_system.features.saliks.domain.model.Area
 import com.example.salik_management_system.features.saliks.domain.model.Bazam
 import com.example.salik_management_system.features.saliks.domain.model.Salik
 import com.example.salik_management_system.features.saliks.domain.model.SalikDuplicateGroup
-import com.example.salik_management_system.features.saliks.domain.model.isDefaultBazam
+import com.example.salik_management_system.features.saliks.domain.model.SalikSearch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +41,50 @@ data class SalikListFilters(
     val sahibOnly: Boolean = false,
 )
 
+internal fun filtersFromNav(
+    type: String?,
+    areaId: String?,
+    bazamId: String?,
+    preserveQuery: String = "",
+): SalikListFilters {
+    val navType = type?.takeIf { it.isNotBlank() }
+    val navArea = areaId?.takeIf { it.isNotBlank() }
+    val navBazam = bazamId?.takeIf { it.isNotBlank() }
+    val base = when (navType) {
+        "all" -> SalikListFilters(query = preserveQuery)
+        "male" -> SalikListFilters(
+            query = preserveQuery,
+            gender = "Male",
+            status = ApprovalStatus.Approved,
+        )
+        "female" -> SalikListFilters(
+            query = preserveQuery,
+            gender = "Female",
+            status = ApprovalStatus.Approved,
+        )
+        "nafi" -> SalikListFilters(
+            query = preserveQuery,
+            nafiOnly = true,
+            status = ApprovalStatus.Approved,
+        )
+        "sahib" -> SalikListFilters(
+            query = preserveQuery,
+            sahibOnly = true,
+            status = ApprovalStatus.Approved,
+        )
+        else -> SalikListFilters(
+            query = preserveQuery,
+            areaId = navArea,
+            bazamId = navBazam,
+        )
+    }
+    return if (navType in listOf("male", "female", "nafi", "sahib")) {
+        base.copy(areaId = navArea, bazamId = navBazam)
+    } else {
+        base
+    }
+}
+
 data class SalikListUiState(
     val session: UserSession? = null,
     /** Full filtered list (for counts / bazam screens). */
@@ -57,6 +101,7 @@ data class SalikListUiState(
     val totalCount: Int = 0,
     val totalPages: Int = 1,
     val canCreate: Boolean = false,
+    val canViewAllGenders: Boolean = false,
     val isLoading: Boolean = false,
     val message: String? = null,
 )
@@ -70,17 +115,10 @@ class SalikListViewModel @Inject constructor(
     private val areaRepository: AreaRepository,
 ) : ViewModel() {
     private val _filters = MutableStateFlow(
-        SalikListFilters(
-            areaId = savedStateHandle["areaId"],
-            bazamId = savedStateHandle["bazamId"],
-            gender = when (savedStateHandle.get<String>("type")) {
-                "male" -> "Male"
-                "female" -> "Female"
-                else -> null
-            },
-            nafiOnly = savedStateHandle.get<String>("type") == "nafi",
-            sahibOnly = savedStateHandle.get<String>("type") == "sahib",
-            status = if (savedStateHandle.get<String>("type") != null) ApprovalStatus.Approved else null,
+        filtersFromNav(
+            type = savedStateHandle.get<String>("type"),
+            areaId = savedStateHandle.get<String>("areaId"),
+            bazamId = savedStateHandle.get<String>("bazamId"),
         ),
     )
     val filters: StateFlow<SalikListFilters> = _filters.asStateFlow()
@@ -89,6 +127,25 @@ class SalikListViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     private val _selectedIds = MutableStateFlow<Set<String>>(emptySet())
     private val _isSelectionMode = MutableStateFlow(false)
+    private var lastNavTriple: Triple<String?, String?, String?>? = null
+
+    init {
+        viewModelScope.launch {
+            combine(
+                savedStateHandle.getStateFlow<String?>("type", null),
+                savedStateHandle.getStateFlow<String?>("areaId", null),
+                savedStateHandle.getStateFlow<String?>("bazamId", null),
+            ) { type, areaId, bazamId ->
+                Triple(
+                    type?.takeIf { it.isNotBlank() },
+                    areaId?.takeIf { it.isNotBlank() },
+                    bazamId?.takeIf { it.isNotBlank() },
+                )
+            }.collect { triple ->
+                applyNavArgs(triple.first, triple.second, triple.third)
+            }
+        }
+    }
 
     val uiState: StateFlow<SalikListUiState> = authRepository.session
         .flatMapLatest { session ->
@@ -108,7 +165,7 @@ class SalikListViewModel @Inject constructor(
                 paging,
             ) { saliks, areas, bazams, meta ->
                 val (filters, page, message, selected, selectionMode) = meta
-                val filtered = applyFilters(saliks, filters)
+                val filtered = applyFilters(saliks, filters, areas, bazams)
                 val total = filtered.size
                 val totalPages = ceil(total / PAGE_SIZE.toDouble()).toInt().coerceAtLeast(1)
                 val safePage = page.coerceIn(1, totalPages)
@@ -135,6 +192,7 @@ class SalikListViewModel @Inject constructor(
                     totalCount = total,
                     totalPages = totalPages,
                     canCreate = session != null && AccessControl.canCreate(session.role),
+                    canViewAllGenders = session != null && AccessControl.canViewAllGenders(session.role),
                     isLoading = false,
                     message = message,
                 )
@@ -170,6 +228,20 @@ class SalikListViewModel @Inject constructor(
                 gender = null,
                 nafiOnly = false,
                 sahibOnly = false
+            )
+        }
+        resetPage()
+    }
+
+    fun setGender(gender: String?) {
+        _filters.update { current ->
+            val nextGender =
+                if (gender != null && current.gender.equals(gender, ignoreCase = true)) null else gender
+            current.copy(
+                gender = nextGender,
+                nafiOnly = false,
+                sahibOnly = false,
+                status = null,
             )
         }
         resetPage()
@@ -321,34 +393,44 @@ class SalikListViewModel @Inject constructor(
         }
     }
 
-    private fun applyFilters(saliks: List<Salik>, filters: SalikListFilters): List<Salik> {
+    private fun applyNavArgs(type: String?, areaId: String?, bazamId: String?) {
+        val triple = Triple(type, areaId, bazamId)
+        if (triple == lastNavTriple) return
+        lastNavTriple = triple
+        _filters.update { current ->
+            filtersFromNav(type, areaId, bazamId, preserveQuery = current.query)
+        }
+        resetPage()
+    }
+
+    private fun applyFilters(
+        saliks: List<Salik>,
+        filters: SalikListFilters,
+        areas: List<Area>,
+        bazams: List<Bazam>,
+    ): List<Salik> {
         val q = filters.query.trim().lowercase()
         val result = saliks.filter { s ->
-            val matchesQuery = q.isEmpty() ||
-                    s.name.lowercase().contains(q) ||
-                    s.fatherName.lowercase().contains(q) ||
-                    s.mobileNumber.contains(q) ||
-                    s.whatsappNumber.contains(q)
-            
-            val targetBazam = filters.bazamId
-            val matchesBazam = targetBazam == null ||
-                    s.bazamId.equals(targetBazam, ignoreCase = true) ||
-                    (isDefaultBazam(targetBazam) && isDefaultBazam(s.bazamId))
-            
+            if (!s.isActive) return@filter false
+
+            val matchesQuery = SalikSearch.matchesTextQuery(s, q, areas, bazams)
+            val matchesBazam = SalikSearch.matchesBazamFilter(s, filters.bazamId, areas)
+
             val targetArea = filters.areaId
             val matchesArea = targetArea == null ||
                     s.areaId.equals(targetArea, ignoreCase = true)
-            
+
             val matchesStatus = filters.status == null || s.approvalStatus == filters.status
-            
+
             val matchesNafi = !filters.nafiOnly || s.isNafiAsbat
-            
+
             val matchesSahib = !filters.sahibOnly || s.isSahibEMehfil
 
             val matchesGender = filters.gender == null || s.genderId.equals(filters.gender, true)
             matchesGender && matchesQuery && matchesBazam && matchesArea && matchesStatus && matchesNafi && matchesSahib
         }
-        
+            .sortedBy { it.name.trim().lowercase() }
+
         AppLog.d("SalikListVM", "applyFilters: Input=${saliks.size}, Output=${result.size}, Filters=$filters")
         return result
     }

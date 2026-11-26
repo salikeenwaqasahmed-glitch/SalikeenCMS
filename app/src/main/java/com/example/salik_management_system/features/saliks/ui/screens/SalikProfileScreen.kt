@@ -206,11 +206,6 @@ fun SalikProfileScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "${salik.fatherName}'s Son",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Spacer(modifier = Modifier.height(Dimens.xs))
                 StatusChip(
                     label = salik.approvalStatus.name,

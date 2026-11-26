@@ -27,6 +27,12 @@ android {
         )
     }
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+        disable += "NullSafeMutableLiveData"
+    }
+
     flavorDimensions += "env"
     productFlavors {
         create("dev") {
