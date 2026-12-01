@@ -266,7 +266,9 @@ fun SalikProfileScreen(
                 Column(modifier = Modifier.padding(vertical = Dimens.xs)) {
                     InlineDetailRow("Bazam", state.bazam?.bazamName ?: salik.bazamId)
                     InlineDetailRow("Area", state.area?.areaName ?: salik.areaId)
-                    InlineDetailRow("Address", salik.address, isLast = true)
+                    InlineDetailRow("Address", salik.address)
+                    InlineDetailRow("Added on", SalikDates.formatBaithDate(salik.createdDate))
+                    InlineDetailRow("Last updated", SalikDates.formatBaithDate(salik.modifiedDate), isLast = true)
                 }
             }
 

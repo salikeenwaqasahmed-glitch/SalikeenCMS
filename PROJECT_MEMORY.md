@@ -6,6 +6,7 @@
 - Offline-first: edits go to Room + `SyncQueue`; `SyncService.pushSalikFromLocal` pushes, updates use `SetOptions.merge()`.
 - PII fields in salik docs are encrypted via `FieldCrypto.PII_KEYS` (allowlist).
 - No image-loading library in the project yet.
+- Salik `createdDate`/`modifiedDate` (ISO date strings) are shown on the profile; directory can filter by date added range.
 - Flavors: dev (`com.example.salik_management_system.dev`, Firebase `salikeencms`), prod (`com.example.salik_management_system`, Firebase `salikeencms-prod`). App `versionCode = 1`, `versionName = "1.0.0"`.
 
 ## Pending / open decisions
@@ -39,7 +40,9 @@ Open decision — how to upload to ONE central Drive for all users (no per-user 
 - Room DB version 3 is already in use: any schema change needs a new version + migration (never edit existing migrations).
 - Ask before any Gradle file change or Gradle task run.
 - Drive `uc?export=view` links can be rate-limited by Google; files must be shared "anyone with link".
+- Never ship the Firebase Admin service account JSON in the app. The dev key `95ec6381…` was pasted in chat on 2026-11-27 and should be rotated.
 - Package name starts with `com.example` — Play Store rejects this; change it before creating prod OAuth/Play listing.
 
 ## Change log
 - 2026-11-26: Created this file. Recorded the Salik profile photo plan (camera/gallery -> local -> upload to central Drive on sync -> URL in Firestore) as pending. No code changed.
+- 2026-11-27: Salik profile now shows "Added on" (`createdDate`) and "Last updated" (`modifiedDate`) under Location & Bazam. Directory got a "Date added" chip opening a Material3 `DateRangePicker` (OK / Clear / Cancel); filter is inclusive on `createdDate`, hides saliks with blank/invalid dates while active (`SalikListFilters.addedFrom/addedTo`, `matchesAddedRange`, `setAddedRange`). No DB/Gradle change. Unit test added in `SalikListFiltersNavTest`. Not compiled yet (user to build).

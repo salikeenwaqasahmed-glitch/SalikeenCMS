@@ -94,6 +94,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.sp
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,6 +119,7 @@ fun SalikDirectoryScreen(
     var areaMenu by remember { mutableStateOf(false) }
     var showMessageDialog by remember { mutableStateOf(false) }
     var pendingMessage by remember { mutableStateOf("") }
+    var showAddedRangePicker by remember { mutableStateOf(false) }
 
     val areas = remember(state.areas, state.filters.bazamId) {
         state.areas.filter {
@@ -331,7 +337,45 @@ fun SalikDirectoryScreen(
                             onSelect = { id -> viewModel.setArea(id) },
                         )
                     }
+                    val addedFrom = state.filters.addedFrom
+                    val addedTo = state.filters.addedTo
+                    val rangeSelected = addedFrom != null || addedTo != null
+                    FilterChip(
+                        selected = rangeSelected,
+                        onClick = { showAddedRangePicker = true },
+                        label = {
+                            Text(
+                                text = if (rangeSelected) {
+                                    "${addedFrom?.format(chipDateFormatter) ?: "…"} – ${addedTo?.format(chipDateFormatter) ?: "…"}"
+                                } else {
+                                    "Date added"
+                                },
+                                maxLines = 1,
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Filled.ArrowDropDown,
+                                contentDescription = null,
+                                modifier = Modifier.width(18.dp),
+                            )
+                        },
+                        colors = brandFilterChipColors(),
+                        border = brandFilterChipBorder(rangeSelected),
+                    )
                 }
+            }
+
+            if (showAddedRangePicker) {
+                AddedDateRangeDialog(
+                    initialFrom = state.filters.addedFrom,
+                    initialTo = state.filters.addedTo,
+                    onDismiss = { showAddedRangePicker = false },
+                    onApply = { from, to ->
+                        viewModel.setAddedRange(from, to)
+                        showAddedRangePicker = false
+                    },
+                )
             }
 
             Text(
@@ -780,6 +824,51 @@ private fun StatusFilterChip(
         colors = brandFilterChipColors(),
         border = brandFilterChipBorder(selected),
     )
+}
+
+private val chipDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+
+// DatePicker works in UTC-midnight millis, so convert with UTC to avoid off-by-one days.
+private fun LocalDate.toPickerMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+private fun Long.toPickerDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddedDateRangeDialog(
+    initialFrom: LocalDate?,
+    initialTo: LocalDate?,
+    onDismiss: () -> Unit,
+    onApply: (LocalDate?, LocalDate?) -> Unit,
+) {
+    val pickerState = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialFrom?.toPickerMillis(),
+        initialSelectedEndDateMillis = initialTo?.toPickerMillis(),
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val from = pickerState.selectedStartDateMillis?.toPickerDate()
+                    // Only a start date picked: treat it as a single-day range.
+                    val to = pickerState.selectedEndDateMillis?.toPickerDate() ?: from
+                    onApply(from, to)
+                },
+            ) { Text("OK") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { onApply(null, null) }) { Text("Clear") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    ) {
+        DateRangePicker(
+            state = pickerState,
+            title = { Text("Date added", modifier = Modifier.padding(start = 24.dp, top = 16.dp)) },
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 @Composable

@@ -14,6 +14,7 @@ import com.example.salik_management_system.features.saliks.domain.model.Area
 import com.example.salik_management_system.features.saliks.domain.model.Bazam
 import com.example.salik_management_system.features.saliks.domain.model.Salik
 import com.example.salik_management_system.features.saliks.domain.model.SalikDuplicateGroup
+import com.example.salik_management_system.features.saliks.domain.model.SalikDates
 import com.example.salik_management_system.features.saliks.domain.model.SalikSearch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlin.math.ceil
 
@@ -39,7 +41,16 @@ data class SalikListFilters(
     val status: ApprovalStatus? = null,
     val nafiOnly: Boolean = false,
     val sahibOnly: Boolean = false,
+    val addedFrom: LocalDate? = null,
+    val addedTo: LocalDate? = null,
 )
+
+/** Inclusive range check on a salik's createdDate; blank/invalid dates fail while a range is set. */
+internal fun matchesAddedRange(createdDate: String, from: LocalDate?, to: LocalDate?): Boolean {
+    if (from == null && to == null) return true
+    val added = SalikDates.parseBaithDate(createdDate) ?: return false
+    return (from == null || !added.isBefore(from)) && (to == null || !added.isAfter(to))
+}
 
 internal fun filtersFromNav(
     type: String?,
@@ -257,6 +268,12 @@ class SalikListViewModel @Inject constructor(
         resetPage()
     }
 
+    /** Pass null, null to clear the "Date added" filter. */
+    fun setAddedRange(from: LocalDate?, to: LocalDate?) {
+        _filters.update { it.copy(addedFrom = from, addedTo = to) }
+        resetPage()
+    }
+
     fun setStatus(status: ApprovalStatus?) {
         _filters.update {
             it.copy(
@@ -427,7 +444,8 @@ class SalikListViewModel @Inject constructor(
             val matchesSahib = !filters.sahibOnly || s.isSahibEMehfil
 
             val matchesGender = filters.gender == null || s.genderId.equals(filters.gender, true)
-            matchesGender && matchesQuery && matchesBazam && matchesArea && matchesStatus && matchesNafi && matchesSahib
+            val matchesAdded = matchesAddedRange(s.createdDate, filters.addedFrom, filters.addedTo)
+            matchesGender && matchesQuery && matchesBazam && matchesArea && matchesStatus && matchesNafi && matchesSahib && matchesAdded
         }
             .sortedBy { it.name.trim().lowercase() }
 
